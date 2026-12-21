@@ -1,0 +1,233 @@
+name: CI
+
+# Deliberately narrow. The org is on GitHub Free with private repos, so Actions
+# minutes are a real budget: running on every branch push would spend most of it
+# re-testing work in progress. `main` and pull requests are where a red build
+# actually stops something.
+# Documentation cannot break a build, and a full Rust compile is the most
+# expensive thing here. Prose changes therefore do not trigger CI — on a plan
+# with a monthly minute budget that is the difference between spending them on
+# risk and spending them on typography.
+#
+# Note on the `quickstart` job: it mirrors the README's commands BY HAND, so a
+# README edit does not change what that job runs. If you change the documented
+# quickstart, re-run this workflow manually (`workflow_dispatch`) to confirm the
+# two still agree — nothing else will notice.
+# Minutes: runs on demand - a manual run, [ci] in the commit message, or a pull request labelled ci.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE*'
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE*'
+  workflow_dispatch:
+
+concurrency:
+  # A new push supersedes the run it interrupted — no point finishing a test of
+  # a commit nobody will look at.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Debug symbols are the bulk of the artefact and nothing here reads a
+  # backtrace from CI. Cuts both build time and cache size.
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  test:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          components: clippy, rustfmt
+
+      # Caches registry, git deps and target/. The dominant cost in this
+      # workspace is dependency compilation, not our own crates.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # The DSSE/Sigstore export claims cosign reads it. Installing the binary
+      # (a download, not a build) is what makes that claim tested rather than
+      # asserted. Paired with LITATOLI_REQUIRE_COSIGN=1 below, so removing this
+      # step fails the build instead of silently skipping the interop test.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        # Warnings are failures here rather than advice: a lint that only
+        # prints gets scrolled past and accumulates until it is unfixable.
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        env:
+          # cosign is installed above, so its interop test must RUN here. Without
+          # this the test would skip and the build would still be green.
+          LITATOLI_REQUIRE_COSIGN: '1'
+        run: cargo test --workspace --all-targets
+
+      - name: Doc tests
+        # Separate step because `--all-targets` skips them, and the README's
+        # examples are the ones a new user runs first.
+        run: cargo test --workspace --doc
+
+  # The whole workspace on Windows: the library and the CLI, `run` and
+  # `secure-run` included (a Job Object stands in for the process group).
+  # Agents and embedded toolchains run commands natively there, so this is a
+  # platform the product executes on, not one it merely compiles for.
+  windows:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # The tests drive ordinary tools (`echo`, `sh`, `sleep`, `touch`) as the
+      # commands under test; Git for Windows ships them in usr\bin.
+      - name: Unix tools for the tests
+        shell: pwsh
+        run: Add-Content $env:GITHUB_PATH 'C:\Program Files\Git\usr\bin'
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test
+        # Every test binary, not just up to the first that fails.
+        run: cargo test --workspace --all-targets --locked --no-fail-fast
+
+  # The oldest Rust the workspace advertises (`rust-version`) must build the
+  # source AND the locked dependency graph. Read from Cargo.toml, so the job
+  # cannot test a different number from the one published. The Docker images
+  # must name the same version: an image older than the source is a build that
+  # fails for every customer who uses it, and nothing else would notice.
+  msrv:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the advertised minimum
+        run: |
+          set -euo pipefail
+          # The pattern must not end at the closing quote: the declaration
+          # carries a trailing comment saying which std feature sets the floor,
+          # and anchoring on `"$` made this read empty. `test -n` then killed
+          # the job at its first step, so the NEXT step — the one that checks
+          # the Docker images name this same version — never ran, and a
+          # Dockerfile pinned below the floor shipped unnoticed. A guard that
+          # dies has to say so.
+          msrv=$(sed -n 's/^rust-version[[:space:]]*=[[:space:]]*"\([0-9][0-9.]*\)".*/\1/p' Cargo.toml)
+          if [ "$(printf '%s\n' "$msrv" | grep -c .)" != 1 ]; then
+            echo "::error::rust-version is not declared exactly once in Cargo.toml;" \
+                 "sed found: '$msrv'. This job compares it with the Docker images," \
+                 "so it cannot run on a guess."
+            exit 1
+          fi
+          echo "the advertised minimum is $msrv"
+          rustup toolchain install "$msrv" --profile minimal
+          echo "MSRV=$msrv" >> "$GITHUB_ENV"
+
+      - name: The Docker images name the same version
+        run: |
+          set -euo pipefail
+          grep -qx "ARG RUST_IMAGE=rust:${MSRV}-bookworm" Dockerfile
+          grep -q "image: rust:${MSRV}-bookworm" docker-compose.test.yml
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build with the advertised minimum
+        run: cargo +"$MSRV" check --workspace --all-targets --locked
+
+  # The image a customer builds with no arguments. It once pinned a compiler
+  # older than the source, and every default build failed.
+  docker:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Default build, no toolchain override
+        run: docker build .
+
+  # The evidence chain is the product; a build that passes unit tests but
+  # cannot produce a verifiable chain is not a build worth shipping. This runs
+  # the documented Quick start end to end against a clean HOME.
+  quickstart:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build the CLI
+        run: cargo build --release -p litatoli-cli
+
+      - name: The README Quick start, exactly as written
+        run: |
+          set -euo pipefail
+          export HOME="$(mktemp -d)"
+          BIN="$PWD/target/release/litatoli"
+          cd "$HOME"
+
+          PUBKEY=$("$BIN" keygen | python3 -c 'import json,sys; print(json.load(sys.stdin)["metrics"]["public_key"])')
+          test "$PUBKEY" = "$("$BIN" export-pubkey)"
+
+          echo '{"command":"make test","exit_code":0,"stdout":"ok","stderr":""}' \
+            | "$BIN" attest --log-file evidence.jsonl > /dev/null
+          "$BIN" checkpoint --log-file evidence.jsonl > /dev/null
+
+          HEAD=$("$BIN" verify-chain --log-file evidence.jsonl --expected-pubkey "$PUBKEY" \
+                 | python3 -c 'import json,sys; print(json.load(sys.stdin)["metrics"]["head"])')
+          "$BIN" verify-chain --log-file evidence.jsonl \
+              --expected-pubkey "$PUBKEY" --expected-head "$HEAD" > /dev/null
+
+      - name: A truncated chain must be refused
+        # The property the whole completeness story rests on. If this ever
+        # passes silently, the product is claiming something it does not do.
+        run: |
+          set -euo pipefail
+          export HOME="$(mktemp -d)"
+          BIN="$PWD/target/release/litatoli"
+          cd "$HOME"
+
+          PUBKEY=$("$BIN" keygen | python3 -c 'import json,sys; print(json.load(sys.stdin)["metrics"]["public_key"])')
+          for i in 1 2 3; do
+            echo "{\"command\":\"step $i\",\"exit_code\":0,\"stdout\":\"\",\"stderr\":\"\"}" \
+              | "$BIN" attest --log-file evidence.jsonl > /dev/null
+          done
+
+          HEAD=$("$BIN" verify-chain --log-file evidence.jsonl --expected-pubkey "$PUBKEY" \
+                 | python3 -c 'import json,sys; print(json.load(sys.stdin)["metrics"]["head"])')
+
+          head -2 evidence.jsonl > truncated.jsonl
+          if "$BIN" verify-chain --log-file truncated.jsonl \
+                --expected-pubkey "$PUBKEY" --expected-head "$HEAD" > /dev/null 2>&1; then
+            echo "FAIL: a truncated chain verified against a pinned head" >&2
+            exit 1
+          fi
+

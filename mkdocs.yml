@@ -1,0 +1,89 @@
+# The published documentation site for docs.litatoli.dev.
+#
+# `nav` is the authority on what ships: a document under `docs/` that is not
+# listed here fails the build (`--strict`), and so does a link that lands
+# nowhere. `docs_dir` is `docs`, so only what is listed below can reach the
+# site.
+#
+# There is no `docs-internal/` here, and that is deliberate. This repository is
+# source-available: anything in it travels with a clone, so operational
+# details of the hosting live outside this repository and nowhere near a
+# licensee's checkout.
+site_name: Litatoli
+site_description: The evidence layer for AI-written code — sealed, offline-verifiable chains.
+site_url: https://docs.litatoli.dev/
+repo_url: https://github.com/kionowo/litatoli
+edit_uri: ""
+
+docs_dir: docs
+
+# Kept in the repository, deliberately NOT on the site. Excluding it (rather
+# than only dropping its nav entry) is what keeps `--strict` green:
+# `omitted_files: warn` below fails a document that exists and is not in nav,
+# and an excluded one is not part of the site at all. A link to it from a
+# published page then fails the build too, which is the point.
+#
+# LICENCE-EVENTS.md: an internal record, not user documentation.
+exclude_docs: |
+  /LICENCE-EVENTS.md
+
+# Makes the lowercase form of every page URL work; see the file for why.
+hooks:
+  - mkdocs_hooks.py
+
+# `--strict` alone does NOT catch a document that no nav entry publishes: mkdocs
+# reports it at INFO and exits 0. Verified 2026-08-26. These promote it to a
+# warning, which `--strict` then turns into a failure — so a new document is
+# either on the site or the build says so, and a page that quietly stops being
+# reachable is a red build rather than a page nobody visits.
+#
+# `anchors: warn` is a third one that is INFO by default: a link to a heading
+# that does not exist reports at INFO and exits 0. naZelo's REFERENCE.md
+# pointed three times at an anchor spelled with two hyphens where mkdocs writes
+# one, and every build was green.
+validation:
+  anchors: warn
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: warn
+  links:
+    not_found: warn
+    absolute_links: warn
+    unrecognized_links: warn
+
+nav:
+  - Home: index.md
+  - Getting Started: GETTING-STARTED.md
+  - Reference: REFERENCE.md
+  - Interoperability: INTEROPERABILITY.md
+  - Release notes: RELEASE-NOTES-0.1.0.md
+  - Evidence format: FORMAT.md
+  - The first chain: first-chain/README.md
+  - 中文:
+    - 中文文档: zh/index.md
+    - 国密套件: zh/GM-SUITE.md
+    - HarmonyOS 应用包: zh/HARMONYOS.md
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: {icon: material/brightness-7, name: Switch to dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: {icon: material/brightness-4, name: Switch to light mode}
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight: {anchor_linenums: true}

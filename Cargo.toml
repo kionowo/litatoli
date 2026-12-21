@@ -1,0 +1,48 @@
+[workspace]
+members = ["core", "cli"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Kionowo <support@litatoli.dev>"]
+# The oldest compiler that builds the source AND the locked dependencies —
+# `u32::is_multiple_of` is 1.87. CI's `msrv` job installs exactly this version
+# and builds with --locked, and checks the Docker images name it too.
+rust-version = "1.89"  # std::fs::File::lock, for the evidence log on Windows
+# BUSL-1.1, converting to Apache-2.0 on 2030-12-23. `BUSL-1.1` IS a
+# registered SPDX identifier — an earlier comment here said it was not.
+# `license` is what crates.io indexes and what a dependency scanner reads;
+# LICENSE carries the parameters the code cannot express.
+license = "BUSL-1.1"
+repository = "https://github.com/kionowo/litatoli"
+# The product page and the documentation site are served today; the
+# repository link goes live when the repository does. crates.io shows all
+# three, and a customer clicking one must not land on a 404.
+homepage = "https://litatoli.dev"
+documentation = "https://docs.litatoli.dev"
+keywords = ["evidence","attestation","ed25519","audit","provenance"]
+categories = ["cryptography"]
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0.157"
+anyhow = "1.0"
+thiserror = "2.0"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+clap = { version = "4", features = ["derive"] }
+blake3 = "1"
+sha2 = "0.10"
+nix = { version = "0.29", features = ["process", "signal"] }
+regex = "1"
+once_cell = "1"
+rayon = "1"
+toml = "0.8"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+base64 = "0.22"
+p256 = { version = "0.13", features = ["ecdsa", "pem"] }
+sm2 = { version = "0.13", features = ["dsa"] }
+sm3 = "0.4"
+hmac = "0.12"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

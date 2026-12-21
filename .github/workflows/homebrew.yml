@@ -1,0 +1,61 @@
+name: Update Homebrew tap
+
+# When a release is published (not while it is a draft), point the formula in
+# kionowo/homebrew-litatoli at the new version and its macOS SHA-256s. The tap's
+# own CI then installs it on both Mac architectures.
+#
+# Needs the secret HOMEBREW_TAP_DEPLOY_KEY: the private half of a deploy key
+# with write access on kionowo/homebrew-litatoli, and on nothing else.
+# GITHUB_TOKEN cannot push to another repository, and a personal token
+# would let this workflow write wherever its owner can.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to put in the formula (e.g. v0.1.0)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the macOS checksums from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p SHA256SUMS
+          arm=$(awk '$2 ~ /litatoli-aarch64-apple-darwin$/ {print $1}' SHA256SUMS)
+          intel=$(awk '$2 ~ /litatoli-x86_64-apple-darwin$/ {print $1}' SHA256SUMS)
+          [ ${#arm} -eq 64 ] && [ ${#intel} -eq 64 ] || { echo "::error::macOS checksums missing from SHA256SUMS"; exit 1; }
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          echo "ARM_SHA=$arm" >> "$GITHUB_ENV"
+          echo "INTEL_SHA=$intel" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: kionowo/homebrew-litatoli
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          path: tap
+
+      - name: Update the formula and push
+        working-directory: tap
+        run: |
+          f=Formula/litatoli.rb
+          sed -i -E "s/^  version \"[^\"]+\"/  version \"$VERSION\"/" "$f"
+          # The sha256 line right after each architecture's url.
+          sed -i -E "/aarch64-apple-darwin/{n;s/sha256 \"[0-9a-f]{64}\"/sha256 \"$ARM_SHA\"/}" "$f"
+          sed -i -E "/x86_64-apple-darwin/{n;s/sha256 \"[0-9a-f]{64}\"/sha256 \"$INTEL_SHA\"/}" "$f"
+          grep -q "version \"$VERSION\"" "$f" && grep -q "$ARM_SHA" "$f" && grep -q "$INTEL_SHA" "$f" \
+            || { echo "::error::formula update did not apply"; git diff; exit 1; }
+          if git diff --quiet; then echo "Formula already at $VERSION"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -am "litatoli $VERSION"
+          git push
