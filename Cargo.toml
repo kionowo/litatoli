@@ -41,7 +41,7 @@ rayon = "1"
 toml = "0.8"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 base64 = "0.23"
-p256 = { version = "0.13", features = ["ecdsa", "pem"] }
+p256 = { version = "0.14", features = ["ecdsa", "pem"] }
 sm2 = { version = "0.14", features = ["dsa"] }
 sm3 = "0.4"
 hmac = "0.12"
