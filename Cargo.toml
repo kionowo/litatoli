@@ -44,5 +44,5 @@ base64 = "0.23"
 p256 = { version = "0.13", features = ["ecdsa", "pem"] }
 sm2 = { version = "0.14", features = ["dsa"] }
 sm3 = "0.4"
-hmac = "0.12"
+hmac = "0.13"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
