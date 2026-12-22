@@ -1,0 +1,206 @@
+name: Release
+
+# Tag-triggered only. The README's install instructions were "cargo install",
+# which makes a Rust toolchain a prerequisite for reading an audit trail — the
+# wrong ask for the auditor this product is aimed at.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to build (must already exist)'
+        required: true
+      build_only:
+        description: 'Build and smoke-test the artefacts, without drafting a release'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    # Bash is used for a smoke test of every platform artefact.
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            # Statically linked: runs on any x86_64 Linux regardless of glibc
+            # version. This is the one to point people at — an auditor may be
+            # verifying on a locked-down or very old host.
+            name: litatoli-x86_64-linux-static
+            exe: ''
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            name: litatoli-x86_64-linux-gnu
+            exe: ''
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            # The C runtime is linked statically (see `Build`), so the .exe
+            # needs no Visual C++ redistributable on the auditor's machine.
+            name: litatoli-x86_64-windows.exe
+            exe: .exe
+          - target: aarch64-apple-darwin
+            os: macos-15
+            name: litatoli-aarch64-apple-darwin
+            exe: ''
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+            name: litatoli-x86_64-apple-darwin
+            exe: ''
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+
+      - name: musl toolchain
+        if: endsWith(matrix.target, '-musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Build
+        env:
+          RUSTFLAGS: ${{ endsWith(matrix.target, '-msvc') && '-C target-feature=+crt-static' || '' }}
+        run: cargo build --release --locked -p litatoli-cli --target ${{ matrix.target }}
+
+      # A binary that cannot produce and verify a chain is not a release
+      # candidate, whatever the unit tests said on another target. `run` is
+      # exercised too: on Windows it is the Job Object path, and a timeout
+      # must end the command.
+      - name: Smoke-test the artefact
+        run: |
+          set -euo pipefail
+          # Git Bash would rewrite `/C` into a path before cmd.exe sees it.
+          export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+          BIN="$PWD/target/${{ matrix.target }}/release/litatoli${{ matrix.exe }}"
+          PY=$(command -v python3 || command -v python)
+          WORK="$(mktemp -d)"
+          # A native Windows program reads HOME as given: hand it a Windows path.
+          export HOME="$(cygpath -w "$WORK" 2>/dev/null || echo "$WORK")"
+          cd "$WORK"
+          field() { "$PY" -c "import json,sys; print(json.load(sys.stdin)['metrics']['$1'])"; }
+          PUBKEY=$("$BIN" keygen | field public_key)
+          echo '{"command":"release smoke","exit_code":0,"stdout":"ok","stderr":""}' \
+            | "$BIN" attest --log-file e.jsonl > /dev/null
+          if [ -n "${{ matrix.exe }}" ]; then
+            "$BIN" run --log-file e.jsonl -- cmd.exe /C echo smoke > /dev/null
+            if "$BIN" run --timeout 2 -- cmd.exe /C "ping -n 30 127.0.0.1" > timeout.json; then
+              cat timeout.json >&2
+              echo "a 30 s command did not time out after 2 s" >&2; exit 1
+            fi
+          else
+            "$BIN" run --log-file e.jsonl -- echo smoke > /dev/null
+            if "$BIN" run --timeout 2 -- sleep 30 > timeout.json; then
+              cat timeout.json >&2
+              echo "a 30 s command did not time out after 2 s" >&2; exit 1
+            fi
+          fi
+          grep -q 'timed out' timeout.json
+          HEAD=$("$BIN" verify-chain --log-file e.jsonl --expected-pubkey "$PUBKEY" | field head)
+          "$BIN" verify-chain --log-file e.jsonl \
+              --expected-pubkey "$PUBKEY" --expected-head "$HEAD" > /dev/null
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/litatoli${{ matrix.exe }}" "dist/${{ matrix.name }}"
+          cd dist
+          # SHA-256 alongside every artefact. Shipping an evidence tool without
+          # a way to check what you downloaded would be an odd thing to do.
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "${{ matrix.name }}" > "${{ matrix.name }}.sha256"
+          else
+            shasum -a 256 "${{ matrix.name }}" > "${{ matrix.name }}.sha256"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  # Before anything is built: the tag names a version, that version is the
+  # one Cargo.toml declares, and docs/RELEASE-NOTES-<version>.md exists. A tag
+  # v0.1.1 over a Cargo.toml still at 0.1.0 would ship binaries that call
+  # themselves 0.1.0; a missing notes file would draft the release with
+  # another version's notes. Either fails here, in seconds, and nothing is
+  # drafted.
+  notes:
+    if: ${{ !inputs.build_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      path: ${{ steps.notes.outputs.path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: The version's own release notes
+        id: notes
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          declared=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "$version" = "$declared" ] || {
+            echo "::error::tag $TAG, but Cargo.toml declares version $declared"; exit 1; }
+          path="docs/RELEASE-NOTES-$version.md"
+          [ -s "$path" ] || {
+            echo "::error::$path is missing or empty: write the release notes for $version before tagging"; exit 1; }
+          echo "path=$path" >> "$GITHUB_OUTPUT"
+          echo "notes: $path"
+
+  release:
+    needs: [build, notes]
+    if: ${{ !inputs.build_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+
+      - name: Collect
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find artifacts -type f -exec cp {} dist/ \;
+          # One combined manifest, so a verifier checks a single file.
+          (cd dist && cat *.sha256 > SHA256SUMS && rm -f *.sha256)
+          ls -l dist
+
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          files: dist/*
+          draft: true
+          generate_release_notes: false
+          body_path: ${{ needs.notes.outputs.path }}

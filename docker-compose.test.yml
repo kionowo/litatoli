@@ -1,0 +1,56 @@
+services:
+  # Rust development environment for litatoli
+  # Use: docker-compose -f docker-compose.test.yml up -d rust-dev
+  # Then: docker-compose -f docker-compose.test.yml exec rust-dev cargo check --workspace
+  rust-dev:
+    # The workspace's rust-version, like the Dockerfile — `latest` drifts and
+    # hides an advertised minimum the code no longer meets.
+    image: rust:1.89-bookworm
+    container_name: litatoli-dev
+    environment:
+      - RUST_BACKTRACE=1
+      - CARGO_INCREMENTAL=1
+    volumes:
+      # Mount workspace for live development
+      - .:/workspace
+      # Cache cargo registry (persistent across containers)
+      - cargo-registry:/usr/local/cargo/registry
+      # Cache cargo git dependencies
+      - cargo-git:/usr/local/cargo/git
+      # Cache build artifacts (critical for fast incremental builds)
+      - cargo-target:/workspace/target
+    working_dir: /workspace
+    command: sleep infinity
+    networks:
+      - litatoli-network
+
+  # Rust testing environment (for CI/CD pipelines)
+  rust-test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: litatoli-test
+    environment:
+      - RUST_BACKTRACE=1
+      - CARGO_INCREMENTAL=1
+    volumes:
+      - .:/workspace
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-git:/usr/local/cargo/git
+      - cargo-target:/workspace/target
+    working_dir: /workspace
+    command: cargo test --lib --all --verbose
+    networks:
+      - litatoli-network
+
+volumes:
+  cargo-registry:
+    driver: local
+  cargo-git:
+    driver: local
+  cargo-target:
+    driver: local
+
+networks:
+  litatoli-network:
+    driver: bridge
