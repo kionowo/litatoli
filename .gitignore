@@ -1,0 +1,35 @@
+/target/
+
+# Cargo.lock IS committed: this workspace ships an executable CLI (`litatoli`),
+# so a pinned, reproducible dependency graph is the correct default and the
+# Dockerfile copies it during the build.
+
+# Evidence/audit output
+.litatoli/
+
+# cargo-mutants run output (regenerated on every run)
+mutants.out/
+mutants.out.old/
+
+# The documentation site is built, never committed. `make docs` or the
+# `docs` workflow produces it; Cloudflare Pages builds its own copy.
+/site/
+
+# wrangler writes a local cache when deploying; it is not source.
+.wrangler/
+
+# Python bytecode, anywhere: a .pyc from the mkdocs hook once reached a commit
+# in a sibling repository.
+__pycache__/
+*.py[cod]
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
+
+# graft's local wiring (`graft init`) — regenerable, and not distributed.
+/.ignore
+/.mcp.json
+/.claude/settings.json
+/.claude/settings.local.json
+/.claude/helpers/
+/.claude/skills/graft/

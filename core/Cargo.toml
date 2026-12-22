@@ -1,0 +1,53 @@
+[package]
+name = "litatoli-core"
+description = "Core library for the Litatoli cryptographic evidence engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+blake3 = { workspace = true }
+sha2 = { workspace = true }
+regex = { workspace = true }
+once_cell = { workspace = true }
+rayon = { workspace = true }
+toml = { workspace = true }
+ed25519-dalek = { workspace = true }
+base64 = { workspace = true }
+p256 = { workspace = true }
+sm2 = { workspace = true }
+sm3 = { workspace = true }
+hmac = { workspace = true }
+flate2 = { workspace = true }
+# OS entropy for keys and TSA nonces on every target, not only where /dev/urandom exists.
+getrandom = "0.4"
+
+# Process groups, signals and poll(2) for `executor` on Unix.
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true }
+
+# Job Objects and pipe peeking for `executor` on Windows. `Win32_Security`
+# because `CreateJobObjectW` takes SECURITY_ATTRIBUTES: without it the
+# function is not there, and only another crate turning it on hid that.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

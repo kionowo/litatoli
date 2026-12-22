@@ -1,0 +1,70 @@
+# Dependabot — generated for this repo's detected stack.
+# Grouped per ecosystem, monthly. Security updates arrive immediately
+# (exempt from the schedule). No auto-merge (unavailable on private Free).
+version: 2
+
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "rust"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      cargo-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    # Deferred until after 0.1.0, on purpose: the RustCrypto family. sha2 0.11,
+    # sm3 0.5, hmac 0.13, p256 0.14 and ed25519-dalek 3 move to digest 0.11 and
+    # its new traits, which the signing, verification and keyed-MAC code is
+    # written against. That is a migration of the cryptographic paths, done with
+    # its own review rather than days before a release. A 0.x minor is a
+    # breaking release, so minors are held too. Security updates still arrive.
+    ignore:
+      - dependency-name: "sha2"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "sm3"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "hmac"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "p256"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "ed25519-dalek"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "chore(docker)"
+    groups:
+      docker:
+        patterns:
+          - '*'
+
+  # GitHub Actions — pinned to a SHA, so something has to move the pins.
+  # Grouped into one monthly pull request; security updates ignore the
+  # schedule and arrive as they are published.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "github-actions"
+    commit-message:
+      prefix: "chore(actions)"
+    groups:
+      actions:
+        patterns:
+          - "*"

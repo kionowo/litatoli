@@ -1,0 +1,71 @@
+name: Publish to crates.io
+
+# Manual only: GitHub binary release tags must never publish immutable crates.io versions.
+#
+# **A publish is permanent.** crates.io never lets a version be replaced,
+# overwritten or deleted; `cargo yank` only stops NEW dependents from selecting
+# it, and the file stays downloadable forever. So this workflow verifies before
+# it uploads, and the dry run is the default way to use it.
+#
+# **A publish makes the source public.** The uploaded `.crate` IS the source
+# tarball, and anyone can download it. That is the Business Source model working
+# as intended — but it means this workflow is not a step to take before the
+# repository is public. It is the same decision.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'True only validates packages. False publishes permanently to crates.io.'
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # The two crates are one version, and the tag must be it. A tag that does
+      # not match publishes a version nobody asked for, permanently.
+      - name: Resolve the version before any upload (tags and manual runs)
+        run: bash .github/scripts/release-version.sh
+
+      # What the licence declares must be what the package carries. BUSL-1.1's
+      # parameters — the Licensor, the Change Date, and the Additional Use Grant
+      # that is the whole commercial boundary — live in LICENSE and in no SPDX
+      # identifier. A crate that declares the licence and ships no text states
+      # terms nobody can read.
+      - name: Every package carries its licence and its README
+        run: |
+          set -euo pipefail
+          for crate in litatoli-core litatoli-cli; do
+            files=$(cargo package -p "$crate" --list --allow-dirty)
+            for required in LICENSE LICENSE-APACHE README.md; do
+              echo "$files" | grep -qx "$required" \
+                || { echo "$crate would publish without $required"; exit 1; }
+            done
+          done
+
+      # Both crates, as one workspace publish. litatoli-cli depends on
+      # litatoli-core by version, so packaged alone it cannot resolve before
+      # core is on the index, and the dry run used to check core only: the CLI
+      # met the registry for the first time on the real, permanent run. Cargo
+      # now packages core, verifies the CLI against THAT package, and on a real
+      # run uploads core, waits for the index to carry it, then uploads the CLI.
+      - name: Package and verify both crates (dry run)
+        if: ${{ github.event.inputs.dry_run == 'true' }}
+        run: cargo publish --workspace --locked --dry-run
+
+      - name: Publish litatoli-core, then litatoli-cli
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: cargo publish --workspace --locked --token "${{ secrets.CARGO_REGISTRY_TOKEN }}"

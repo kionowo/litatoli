@@ -1,0 +1,2 @@
+# Shell scripts run under bash on every runner; a CRLF checkout breaks them.
+*.sh text eol=lf
