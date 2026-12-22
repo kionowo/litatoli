@@ -1,0 +1,41 @@
+[package]
+name = "litatoli-cli"
+description = "CLI for the Litatoli cryptographic evidence engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "litatoli"
+path = "src/main.rs"
+
+[dependencies]
+# `version` alongside `path`: cargo strips the path on publish and resolves
+# from crates.io, so a path-only dependency cannot be published at all.
+litatoli-core = { path = "../core", version = "0.1.0" }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing-subscriber = { workspace = true }
+tracing = { workspace = true }
+blake3 = { workspace = true }
+sha2 = { workspace = true }
+base64 = { workspace = true }
+
+[dev-dependencies]
+assert_cmd = "2"
+nix = { workspace = true }
+predicates = "3"
+serde_json = { workspace = true }
+blake3 = { workspace = true }
+sha2 = { workspace = true }
+base64 = { workspace = true }
+litatoli-core = { path = "../core", version = "0.1.0" }
