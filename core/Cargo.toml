@@ -33,7 +33,7 @@ sm3 = { workspace = true }
 hmac = { workspace = true }
 flate2 = { workspace = true }
 # OS entropy for keys and TSA nonces on every target, not only where /dev/urandom exists.
-getrandom = "0.2"
+getrandom = "0.4"
 
 # Process groups, signals and poll(2) for `executor` on Unix.
 [target.'cfg(unix)'.dependencies]
