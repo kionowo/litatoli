@@ -4,7 +4,7 @@
 //! monitoring, secure command execution, and append-only evidence logging for
 //! AI agent orchestration.
 
-// BUSL-1.1 (see LICENSE). The managed SaaS layer (litatoli-saas) is private.
+// BUSL-1.1 (see LICENSE). The managed service is not part of this repository.
 
 pub mod app_package;
 pub mod batch;

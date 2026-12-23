@@ -173,7 +173,7 @@ pub trait Witness {
 
 /// Reference witness: an append-only JSONL registry on disk, signing responses
 /// with an Ed25519 key. This is what a self-hosted witness and the managed
-/// (litatoli-saas) endpoint both are underneath; the HTTP backend is a thin
+/// service's endpoint both are underneath; the HTTP backend is a thin
 /// client in front of exactly this.
 pub struct FileWitness {
     path: PathBuf,
@@ -317,7 +317,7 @@ impl Witness for FileWitness {
 /// HTTP witness client — a thin client in front of any endpoint speaking the
 /// two-route protocol (`POST <url>/submit` with a `Head` JSON body;
 /// `GET <url>/latest?workload_id=<id>` returning a `WitnessedHead` JSON or 404).
-/// This is what a self-hosted witness server and the managed litatoli-saas
+/// This is what a self-hosted witness server and the managed service's
 /// endpoint both expose. Uses `curl` at runtime (no HTTP dep), like RFC 3161.
 pub struct HttpWitness {
     base_url: String,

@@ -14,9 +14,8 @@ name: docs
 # `mkdocs.yml`: without it mkdocs reports an unpublished document at INFO and
 # exits 0, so `--strict` on its own does not catch it.
 #
-# Without any of this a site config rots unnoticed — which is exactly what
-# happened to the sibling ASMIS site, whose config sat broken because nothing
-# ever built it.
+# Without any of this a site config rots unnoticed: a config that nothing
+# ever builds can sit broken indefinitely.
 #
 # ## The build that gates is the build that ships
 #

@@ -19,7 +19,7 @@
 //! domain. For non-repudiable evidence prefer the Ed25519 secondary signer
 //! (`LITATOLI_ED25519_KEY`).
 
-// SSOT §6.6: litatoli-core is OSS. The managed signing service (litatoli-saas) adds
+// litatoli-core is source-available. The managed signing service adds
 // multi-tenant key rotation and cloud evidence aggregation on top of this primitive.
 
 use ed25519_dalek::{Signature, Signer, SigningKey as DalekSigningKey, VerifyingKey};
