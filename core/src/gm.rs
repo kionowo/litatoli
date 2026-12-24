@@ -17,7 +17,7 @@
 //! published in GM/T 0004-2012. A fixture computed by the code it checks would
 //! pin nothing at all.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sm2::dsa::signature::{Signer, Verifier};
 use sm2::dsa::{Signature, SigningKey as Sm2Inner, VerifyingKey};
 use sm3::{Digest, Sm3};
@@ -91,7 +91,7 @@ impl Sm3Mac {
     }
 
     pub fn sign(&self, data: &[u8]) -> String {
-        let mut m = <Hmac<Sm3> as Mac>::new_from_slice(&self.key)
+        let mut m = <Hmac<Sm3> as KeyInit>::new_from_slice(&self.key)
             .expect("HMAC accepts a key of any length");
         m.update(data);
         hex(&m.finalize().into_bytes())
@@ -103,7 +103,7 @@ impl Sm3Mac {
         let Ok(want) = crate::hasher::hex_decode_exact::<SM3_MAC_LEN>(signature) else {
             return false;
         };
-        let mut m = <Hmac<Sm3> as Mac>::new_from_slice(&self.key)
+        let mut m = <Hmac<Sm3> as KeyInit>::new_from_slice(&self.key)
             .expect("HMAC accepts a key of any length");
         m.update(data);
         m.verify_slice(&want).is_ok()
@@ -339,7 +339,7 @@ mod tests {
     #[test]
     fn hmac_sm3_matches_openssl() {
         let short = {
-            let mut m = <Hmac<Sm3> as Mac>::new_from_slice(b"key").unwrap();
+            let mut m = <Hmac<Sm3> as KeyInit>::new_from_slice(b"key").unwrap();
             m.update(b"abc");
             hex(&m.finalize().into_bytes())
         };
@@ -527,5 +527,45 @@ mod tests {
         assert_eq!(ALGORITHM_HMAC_SM3, "hmac-sm3");
         assert_eq!(ALGORITHM_SM2, "sm2-sm3");
         assert_eq!(SM2_DIST_ID, "1234567812345678");
+    }
+
+    // -- Known answers from 0.1.0, before the digest 0.11 migration ----------
+
+    /// HMAC-SM3 under a 32-byte key, the length every MAC key here has, and
+    /// the key id derived from it. Locked against OpenSSL 3.5.5:
+    ///
+    /// ```text
+    /// printf 'the entry' | openssl dgst -sm3 -mac HMAC -macopt hexkey:0707...07
+    /// printf '0707...07' | xxd -r -p | openssl dgst -sm3
+    /// ```
+    ///
+    /// Litatoli 0.1.0 (hmac 0.12, sm3 0.4) produced the same two values.
+    #[test]
+    fn a_mac_under_a_full_length_key_matches_openssl() {
+        let k = Sm3Mac::from_bytes([7u8; 32]);
+        assert_eq!(k.key_id(), "48c19067a1780225");
+        assert_eq!(
+            k.sign(b"the entry"),
+            "63e1ab40aedd467ce376c1b20c57c57f896e6d42ce3e1e0deff732387b96d6fe"
+        );
+    }
+
+    /// Computed by Litatoli 0.1.0. SM2 signing here is deterministic, so the
+    /// exact bytes are pinned, not only that they verify.
+    #[test]
+    fn sm2_signs_exactly_as_0_1_0_did() {
+        const PUBKEY: &str = "046b6171a14025774a0e8253dededc8026e87908d1bb86979957c95d1bc26bb3\
+                              db5045b958b0fdcab0b2e9bd9e31090cba6f347c3b4ddea5ad81c4014844f9295b";
+        const SIG: &str = "158645615acf8a8dd5ffd0b9e678358ff2e703c58054baf5ea8806819cfe93c1\
+                           61fd8bd73458c4d42d12c6b462373d0824f4965f4ab64df77653803761c640f2";
+        let k = Sm2SigningKey::from_bytes(&[42u8; 32]).unwrap();
+        assert_eq!(k.public_key_hex(), clean(PUBKEY));
+        assert_eq!(k.key_id(), "882c32b36df2f539");
+        assert_eq!(k.sign(b"an entry"), clean(SIG));
+        assert!(Sm2SigningKey::verify(
+            b"an entry",
+            &clean(SIG),
+            &clean(PUBKEY)
+        ));
     }
 }

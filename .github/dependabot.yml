@@ -19,23 +19,6 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    # Deferred until after 0.1.0, on purpose: the RustCrypto family. sha2 0.11,
-    # sm3 0.5, hmac 0.13, p256 0.14 and ed25519-dalek 3 move to digest 0.11 and
-    # its new traits, which the signing, verification and keyed-MAC code is
-    # written against. That is a migration of the cryptographic paths, done with
-    # its own review rather than days before a release. A 0.x minor is a
-    # breaking release, so minors are held too. Security updates still arrive.
-    ignore:
-      - dependency-name: "sha2"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "sm3"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "hmac"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "p256"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "ed25519-dalek"
-        update-types: ["version-update:semver-major"]
   - package-ecosystem: "docker"
     directory: "/"
     schedule:

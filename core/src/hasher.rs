@@ -757,7 +757,13 @@ pub fn sha256_file(path: &Path) -> Result<String, EvidenceError> {
         }
         hasher.update(&buf[..n]);
     }
-    Ok(format!("{:x}", hasher.finalize()))
+    // digest 0.11 returns a `hybrid_array::Array`, which has no `LowerHex`;
+    // this is the same lowercase two-digits-per-byte text `{:x}` gave.
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }
 
 #[cfg(test)]
@@ -1399,5 +1405,107 @@ mod tests {
         );
         // A bare filename has an empty parent; "." is the same directory.
         assert_eq!(key_temp_dir(Path::new("ed.key")), Path::new("."));
+    }
+
+    // -----------------------------------------------------------------------
+    // Known answers: the bytes a signature or a digest must come out as
+    // -----------------------------------------------------------------------
+
+    /// RFC 8032 section 7.1, TEST 1, 2 and 3: seed, public key, message and
+    /// signature, from the standard rather than from this code. Ed25519 is
+    /// deterministic, so a library upgrade that changed any of these bytes
+    /// would sign evidence no earlier verifier recognises.
+    #[test]
+    fn ed25519_matches_the_rfc_8032_vectors() {
+        let vectors: [(&str, &str, &[u8], &str); 3] = [
+            (
+                "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+                "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+                b"",
+                "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155\
+                 5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b",
+            ),
+            (
+                "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+                "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+                &[0x72],
+                "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da\
+                 085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00",
+            ),
+            (
+                "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7",
+                "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
+                &[0xaf, 0x82],
+                "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac\
+                 18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a",
+            ),
+        ];
+        for (seed, public, msg, sig) in vectors {
+            let sig: String = sig.split_whitespace().collect();
+            let key = Ed25519SigningKey::from_seed(hex_decode_32(seed).unwrap());
+            assert_eq!(key.public_key_hex(), public);
+            assert_eq!(key.sign(msg), sig);
+            assert!(Ed25519SigningKey::verify(msg, &sig, public));
+        }
+    }
+
+    /// Computed by Litatoli 0.1.0 (ed25519-dalek 2.2) before the move to
+    /// ed25519-dalek 3: the public key, the key id and a signature for a fixed
+    /// seed, exactly as an evidence entry carries them.
+    #[test]
+    fn ed25519_signs_exactly_as_0_1_0_did() {
+        const PUBKEY: &str = "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12";
+        const SIG: &str = "5567426bf3772aec10849aad5c89f144125a83aef2749f1ec853cab1de7c0959\
+                           ae6b99463fad7ad7046509d97b88c406bbd6c15e942bc582c3246ddfd8f2f60e";
+        let msg = b"litatoli:ed25519:kat\n";
+        let key = Ed25519SigningKey::from_seed([0x42; 32]);
+        assert_eq!(key.public_key_hex(), PUBKEY);
+        assert_eq!(key.key_id(), "fef6dfa48b073924");
+        assert_eq!(key.sign(msg), SIG);
+        assert!(Ed25519SigningKey::verify(msg, SIG, PUBKEY));
+        assert!(!Ed25519SigningKey::verify(
+            b"litatoli:ed25519:kaT\n",
+            SIG,
+            PUBKEY
+        ));
+        // The on-disk keypair reads back as the same key.
+        let kp = keypair_bytes([0x42; 32]);
+        assert_eq!(Ed25519SigningKey::from_keypair_bytes(&kp).sign(msg), SIG);
+    }
+
+    /// FIPS 180-2 vectors, plus a million `a` so the digest crosses the 8 KiB
+    /// read buffer many times over.
+    #[test]
+    fn sha256_file_matches_the_fips_vectors() {
+        let dir = crate::test_scratch::unique("litatoli_sha256_fips");
+        std::fs::create_dir_all(&dir).unwrap();
+        let cases: [(&str, Vec<u8>, &str); 4] = [
+            (
+                "empty",
+                Vec::new(),
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            ),
+            (
+                "abc",
+                b"abc".to_vec(),
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            ),
+            (
+                "two-block",
+                b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq".to_vec(),
+                "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+            ),
+            (
+                "million-a",
+                vec![b'a'; 1_000_000],
+                "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0",
+            ),
+        ];
+        for (name, content, want) in cases {
+            let file = dir.join(name);
+            std::fs::write(&file, &content).unwrap();
+            assert_eq!(sha256_file(&file).unwrap(), want, "{name}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

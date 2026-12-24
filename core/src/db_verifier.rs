@@ -384,7 +384,12 @@ fn run_with(
     }
 
     let stdout_bytes = &output.stdout;
-    let actual_hash = format!("{:x}", Sha256::digest(stdout_bytes));
+    // Lowercase hex, two digits per byte: what `{:x}` printed before
+    // digest 0.11's output type dropped `LowerHex`.
+    let actual_hash: String = Sha256::digest(stdout_bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     let raw_output = String::from_utf8_lossy(stdout_bytes);
     let preview: String = raw_output.chars().take(200).collect();
 

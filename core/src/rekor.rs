@@ -1481,4 +1481,83 @@ mod tests {
         assert_eq!(r.status, "index_head_match_unconfirmed", "{r:?}");
         assert_eq!(rekor_uuid("ab"), None);
     }
+
+    // -- P-256, known answers -------------------------------------------------
+
+    /// RFC 6979 appendix A.2.5, P-256 with SHA-256, message "sample". The
+    /// signing key is test-only here, but it is the same ECDSA code that
+    /// verifies Rekor's signatures, and the vector comes from the standard.
+    #[test]
+    fn p256_matches_the_rfc_6979_vector() {
+        use p256::ecdsa::signature::{Signer, Verifier};
+        let x = hash32_from_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721")
+            .unwrap();
+        let sk = p256::ecdsa::SigningKey::from_slice(&x).unwrap();
+        let point = sk.verifying_key().to_sec1_point(false);
+        assert_eq!(
+            hex_lower(point.as_bytes()),
+            "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6\
+             7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299"
+        );
+        let sig: p256::ecdsa::Signature = sk.sign(b"sample");
+        assert_eq!(
+            hex_lower(&sig.to_bytes()),
+            "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716\
+             f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8"
+        );
+        assert!(sk.verifying_key().verify(b"sample", &sig).is_ok());
+    }
+
+    /// A PEM public key and a DER signature produced by Litatoli 0.1.0
+    /// (p256 0.13), read back through exactly the calls the checkpoint and SET
+    /// verifiers make. OpenSSL 3.5.5 also accepts the pair
+    /// (`openssl dgst -sha256 -verify key.pem -signature sig.der msg`).
+    #[test]
+    fn a_p256_signature_from_0_1_0_still_verifies() {
+        use p256::ecdsa::signature::Verifier;
+        use p256::ecdsa::{Signature, VerifyingKey};
+        use p256::pkcs8::DecodePublicKey;
+        const PEM: &str = "-----BEGIN PUBLIC KEY-----\n\
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHhhTL9R1TALzBB2cdc6zO4P/2BrH\n\
+zk/ogsyxyYvFiW6kbDEcTi/0DdlqNlPm5FRF0y3+SG7O11x6kMahiIHAow==\n\
+-----END PUBLIC KEY-----\n";
+        const DER: &str =
+            "3045022100ef75edfca40c9e815c995547cc9009814ff48b1c287d05f955f9658703a2c713\
+                           0220172dd0d443c435c573401261e0fa94aa01dbc06cabfd127c9fc992cf4eaf9de6";
+        let msg = b"litatoli:p256:kat\n";
+        let der: Vec<u8> = (0..DER.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&DER[i..i + 2], 16).unwrap())
+            .collect();
+
+        let vk = VerifyingKey::from_public_key_pem(PEM).unwrap();
+        let sig = Signature::from_der(&der).unwrap();
+        assert!(vk.verify(msg, &sig).is_ok());
+        assert!(vk.verify(b"litatoli:p256:kaT\n", &sig).is_err());
+
+        // The fixture's key is the same key, and encodes to the same bytes.
+        assert_eq!(fixture::log_pem(), PEM);
+        assert_eq!(
+            log_id_from_pem(PEM).as_deref(),
+            Some("ce97ec20d43661a19b215cb2e376a698d0b4aa2aa5b4c7854e916bd05082fcee")
+        );
+        // A high-S twin (s' = n - s) of the same signature. Go's crypto/ecdsa,
+        // which Rekor signs with, does not normalise S, and neither p256 0.13
+        // nor p256 0.14 enforces low-S for P-256 (NORMALIZE_S is false), so
+        // such a signature must keep verifying. OpenSSL 3.5.5 accepts it too.
+        const HIGH_S_RAW: &str = "ef75edfca40c9e815c995547cc9009814ff48b1c287d05f955f9658703a2c713\
+                                  e8d22f2abc3bca3b8cbfed9e1f056b55bb0b3a40fb1a8c0853f037f3adb3876b";
+        let high_s: Vec<u8> = (0..HIGH_S_RAW.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&HIGH_S_RAW[i..i + 2], 16).unwrap())
+            .collect();
+        let high_s = Signature::from_slice(&high_s).unwrap();
+        assert!(vk.verify(msg, &high_s).is_ok());
+        assert!(vk.verify(&msg[1..], &high_s).is_err());
+        // RFC 6979: the same key over the same bytes signs the same DER.
+        use p256::ecdsa::signature::Signer;
+        let sk = p256::ecdsa::SigningKey::from_slice(&[7u8; 32]).unwrap();
+        let again: Signature = sk.sign(msg);
+        assert_eq!(again.to_der().as_bytes(), der.as_slice());
+    }
 }
