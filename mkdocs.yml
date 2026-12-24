@@ -57,7 +57,9 @@ nav:
   - Getting Started: GETTING-STARTED.md
   - Reference: REFERENCE.md
   - Interoperability: INTEROPERABILITY.md
-  - Release notes: RELEASE-NOTES-0.1.0.md
+  - Release notes:
+      - "0.1.1": RELEASE-NOTES-0.1.1.md
+      - "0.1.0": RELEASE-NOTES-0.1.0.md
   - Evidence format: FORMAT.md
   - The first chain: first-chain/README.md
   - 中文:

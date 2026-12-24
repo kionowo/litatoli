@@ -10,6 +10,20 @@ Rust APIs may still move.
 
 No changes recorded yet.
 
+## 0.1.1 - 2026-12-24
+
+### Security
+
+- ed25519-dalek 3 (curve25519-dalek 5.1, RUSTSEC-2026-0620), p256 0.14 with
+  ecdsa 0.17 (crypto-bigint 0.5 gone, RUSTSEC-2026-0387), sha2 0.11, hmac 0.13
+  and sm3 0.5; crossbeam-epoch 0.9.21 (RUSTSEC-2026-0204).
+
+### Compatibility
+
+- Hashes, MACs, signatures and their encodings are byte-identical to 0.1.0.
+  Chains written by 0.1.0 verify with 0.1.1 and the reverse; known-answer tests
+  computed with 0.1.0 and chains written by the 0.1.0 binary guard it.
+
 ## 0.1.0 - 2026-12-23
 
 ### Security fixes before the release
