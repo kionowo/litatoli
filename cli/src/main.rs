@@ -747,7 +747,7 @@ enum Commands {
     },
 
     /// Wrap an existing in-toto v1 Statement (built by any producer — e.g.
-    /// nazelo-trust's runtime-enforcement attestation) in a DSSE envelope
+    /// pizeli's runtime-enforcement attestation) in a DSSE envelope
     /// signed with the configured Ed25519 key. Fail-closed: refuses anything
     /// that is not a well-formed in-toto v1 Statement.
     SignAttestation {

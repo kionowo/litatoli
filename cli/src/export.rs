@@ -517,7 +517,7 @@ pub fn handle_export_attestations(
 }
 
 /// Handler for `sign-attestation`: wrap an existing in-toto Statement (built by
-/// any producer, e.g. nazelo-trust's runtime-enforcement attestation) in a
+/// any producer, e.g. pizeli's runtime-enforcement attestation) in a
 /// signed DSSE envelope with the configured Ed25519 key.
 pub fn handle_sign_attestation(statement_file: PathBuf, out: PathBuf) -> ExitCode {
     match sign_attestation(&statement_file, &out) {

@@ -676,7 +676,7 @@ any unparseable log line aborts the whole export (never a silent partial view).
 litatoli sign-attestation --statement statement.json --out envelope.dsse.json
 ```
 
-Wraps an existing in-toto v1 Statement built by any producer (e.g. nazelo-trust's runtime-enforcement attestation) in a DSSE envelope signed with the configured Ed25519 key. Fail-closed: refuses anything that is not a well-formed in-toto v1 Statement. (`export-attestations` projects *this* log into Statements; `sign-attestation` signs a Statement you already hold.)
+Wraps an existing in-toto v1 Statement built by any producer (e.g. pizeli's runtime-enforcement attestation) in a DSSE envelope signed with the configured Ed25519 key. Fail-closed: refuses anything that is not a well-formed in-toto v1 Statement. (`export-attestations` projects *this* log into Statements; `sign-attestation` signs a Statement you already hold.)
 
 ### `secure-run` — execution without a shell
 

@@ -3020,7 +3020,7 @@ fn test_sign_attestation_round_trip() {
         .assert()
         .success();
 
-    // A well-formed in-toto v1 Statement, as nazelo-trust's runtime-enforcement
+    // A well-formed in-toto v1 Statement, as pizeli's runtime-enforcement
     // emitter would produce.
     let statement = r#"{"_type":"https://in-toto.io/Statement/v1","subject":[{"name":"artifact","digest":{"blake3":"aaaa"}}],"predicateType":"https://nazelo.dev/attestations/runtime-enforcement/v1","predicate":{"run_id":"run-1","assurance_ceiling":"enforced"}}"#;
     let stmt_file = dir.join("statement.json");
