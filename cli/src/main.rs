@@ -121,7 +121,7 @@ enum Commands {
         #[arg(long)]
         log_file: Option<PathBuf>,
 
-        /// Correlation id (ADR-0005) to seal into this entry's structured,
+        /// Correlation id to seal into this entry's structured,
         /// signed top-level ``run_id`` field, so the whole run is queryable
         /// with ``query --run-id``. The subprocess caller (e.g. naZelo) passes
         /// the run's id here; an in-process caller (PimaTika) already carries
@@ -771,7 +771,7 @@ enum Commands {
         suite: Option<SuiteArg>,
     },
 
-    /// Return every entry of one run, by its correlation id (ADR-0005).
+    /// Return every entry of one run, by its correlation id.
     ///
     /// Matches the structured, signed top-level ``run_id`` field — not a text
     /// search of the payload. Exits 1 when no entry carries the id. Pair with
@@ -3710,7 +3710,7 @@ mod tests {
             "production mode without any signing key must exit non-zero (code 2)",
         );
 
-        // Regression (review comment 6): an Ed25519-only production config
+        // Regression: an Ed25519-only production config
         // must ALSO fail the startup guard.  Ed25519 is a secondary signer;
         // every signing path still needs the BLAKE3 key via SigningKey::load(),
         // so accepting Ed25519-only here would defer the failure to the first

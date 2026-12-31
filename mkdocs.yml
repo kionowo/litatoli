@@ -4,11 +4,6 @@
 # listed here fails the build (`--strict`), and so does a link that lands
 # nowhere. `docs_dir` is `docs`, so only what is listed below can reach the
 # site.
-#
-# There is no `docs-internal/` here, and that is deliberate. This repository is
-# source-available: anything in it travels with a clone, so operational
-# details of the hosting live outside this repository and nowhere near a
-# licensee's checkout.
 site_name: Litatoli
 site_description: The evidence layer for AI-written code — sealed, offline-verifiable chains.
 site_url: https://docs.litatoli.dev/

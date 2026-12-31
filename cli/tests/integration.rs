@@ -773,7 +773,7 @@ proof_keywords = ["terraform plan"]
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// keygen + ed25519 trust-anchor pinning (C1 — forged-log regression)
+// keygen + ed25519 trust-anchor pinning (forged-log regression)
 // ---------------------------------------------------------------------------
 
 /// Build a signed evidence log at `log_file` using the Ed25519 key at
@@ -978,7 +978,7 @@ fn test_a_log_of_the_other_suite_is_named_as_such() {
 
 #[test]
 fn test_forged_log_fails_pinned_verification() {
-    // The core H1 regression: a log fully re-signed by an attacker's own
+    // The core regression: a log fully re-signed by an attacker's own
     // keypair is internally self-consistent and passes UNPINNED verification,
     // but must FAIL once the auditor pins the genuine public key.
     let dir = scratch("litatoli_cli_test_forged_log");
@@ -1020,7 +1020,7 @@ fn test_forged_log_fails_pinned_verification() {
 
     // With NO trust anchor and no explicit opt-out, verification fails closed:
     // a single-key forged log is self-consistent, so verifying it unpinned
-    // proves nothing. This is the default that closes the H1 gap.
+    // proves nothing. This is the default that closes the gap.
     cmd()
         .args([
             "verify-ed25519",
@@ -3086,7 +3086,7 @@ fn test_sign_attestation_refuses_a_non_statement() {
 
 #[test]
 fn a_run_id_query_returns_that_runs_entries_and_no_others() {
-    // §ADR-0005 — the whole point of lifting `run_id` to a signed top-level
+    // The whole point of lifting `run_id` to a signed top-level
     // field is that one run can be pulled out of a shared log. A filter that
     // answers with the OTHER run's entries, or with everything, hands an
     // auditor somebody else's evidence.

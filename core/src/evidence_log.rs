@@ -121,7 +121,7 @@ struct EntrySigningPayload<'a> {
     sm2_alg: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sm2_pubkey: Option<&'a str>,
-    /// Correlation id (ADR-0005), lifted from `payload["run_id"]` at append.
+    /// Correlation id, lifted from `payload["run_id"]` at append.
     /// Skipped when absent, so an entry with no run_id signs to the exact same
     /// bytes as one from a chain that never used the field — the chain stays
     /// verifiable. When present it is authenticated like every other field:
@@ -714,7 +714,7 @@ impl AppendOnlyLog {
         // strip without breaking the chained MAC.
         let signature_pubkey: Option<String> = self.keys.signature_pubkey();
 
-        // Lift the correlation id (ADR-0005) out of the payload into a
+        // Lift the correlation id out of the payload into a
         // structured, signed top-level field so a whole run is queryable
         // without a text search of the payload.
         let run_id_lifted: Option<String> = payload
@@ -3288,7 +3288,7 @@ mod tests {
 
     #[test]
     fn concurrent_appends_keep_chain_intact() {
-        // C4 regression: multiple writers appending to the same log under the
+        // Regression: multiple writers appending to the same log under the
         // exclusive flock must serialise and produce ONE valid chain with no
         // duplicated seq / prev_hash. Without locking, writers snapshot the
         // same head at open and each write seq=N, permanently breaking it.

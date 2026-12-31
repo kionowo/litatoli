@@ -26,7 +26,7 @@ name: docs
 #
 # The Pages project is direct-upload now: this job builds once and uploads what
 # it built. Cloudflare's own Git deployments are switched off on the project, so
-# there is exactly one path to production. See `docs-internal/DOCS-SITE.md`.
+# there is exactly one path to production.
 #
 # A pull request builds and does not upload: a preview URL is not worth putting
 # a deploy credential in reach of a fork.

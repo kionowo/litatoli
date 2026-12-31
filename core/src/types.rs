@@ -309,7 +309,7 @@ pub struct EvidenceEntry {
     /// [`crate::gm::SM2_DIST_ID`]; without it this key verifies nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sm2_pubkey: Option<String>,
-    /// Correlation id (ADR-0005), lifted from `payload["run_id"]` at append so a
+    /// Correlation id, lifted from `payload["run_id"]` at append so a
     /// whole run is queryable by one structured field instead of a text search
     /// of the payload. Authenticated in the chain signature when present;
     /// absent (and unsigned) on any entry that carries no run_id.
